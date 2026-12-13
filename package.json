@@ -1,0 +1,68 @@
+{
+  "name": "simple-sdvx-overlay",
+  "version": "1.0.0",
+  "description": "Minimal Windows input overlay for USC and OBS",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --x64 --publish never",
+    "predist": "node build-mouse.js",
+    "prestart": "node build-mouse.js",
+    "test": "node build-mouse.js && node test.js && node test-ui.js"
+  },
+  "dependencies": {
+    "uiohook-napi": "1.5.4",
+    "@fontsource/rajdhani": "^5.0.0"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "io.github.tonse241.simplesdvxoverlay",
+    "productName": "Simple SDVX Overlay",
+    "files": [
+      "main.js",
+      "preload.js",
+      "config.js",
+      "overlay.html",
+      "config.txt",
+      "lasers.js",
+      "settings.html",
+      "settings-preload.js",
+      "assets/knob.png"
+    ],
+    "npmRebuild": false,
+    "asarUnpack": [
+      "node_modules/uiohook-napi/**"
+    ],
+    "win": {
+      "target": "portable",
+      "icon": "assets/knob.ico"
+    },
+    "portable": {
+      "artifactName": "simple-sdvx-overlay.exe"
+    },
+    "extraResources": [
+      "RawMouse.exe"
+    ]
+  },
+  "os": [
+    "win32"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "author": "tonse241",
+  "contributors": [
+    {
+      "name": "ChatGPT (OpenAI) – AI development assistance",
+      "url": "https://chatgpt.com/"
+    }
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tonse241/simple-sdvx-overlay.git"
+  },
+  "private": true
+}

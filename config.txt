@@ -1,0 +1,40 @@
+# Simple SDVX Overlay | Press F1 with the overlay focused to open Settings.
+# Manual edits take effect the next time you open the app.
+
+# Key bindings (use unique names, e.g. d, space, shift, arrowleft)
+bt1 = d
+bt2 = f
+bt3 = j
+bt4 = k
+fx1 = c
+fx2 = m
+
+# Trails | Speed in pixels per millisecond, sizes in pixels
+trail_speed = 0.62
+trail_height = 340
+fx_trail_width = 178
+
+# Appearance
+show_kps = true
+panel = true
+bt_color = #2fdcff
+fx_color = #ffa23a
+laser_left_color = #2fdcff
+laser_right_color = #ff2fa3
+
+# Window | Set background to transparent or green for chroma key
+scale = 1
+background = transparent
+always_on_top = false
+
+# Knobs | Left uses horizontal motion, right uses vertical motion
+mouse_lasers = true
+mouse_swap_axes = false
+mouse_invert_left = false
+mouse_invert_right = false
+# Minimum movement over 45 ms. Set to 1 to disable filtering.
+mouse_threshold = 2
+# Glow duration in milliseconds
+mouse_hold_ms = 90
+# Degrees per mouse count
+knob_speed = 1.5

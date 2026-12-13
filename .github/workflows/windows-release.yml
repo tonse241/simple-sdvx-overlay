@@ -1,0 +1,100 @@
+name: Windows portable release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund
+      - run: npx --no-install install-electron
+      - run: npm test
+      - name: Test F1 and settings in Electron
+        run: npx --no-install electron test-settings.js
+        timeout-minutes: 2
+      - run: npm run dist
+      - name: Check and package portable files
+        shell: pwsh
+        run: |
+          $exe = 'dist/simple-sdvx-overlay.exe'
+          if ((Get-Item $exe).Length -lt 10MB) { throw 'Missing Electron runtime' }
+          if (!(Test-Path 'dist/win-unpacked/resources/RawMouse.exe')) { throw 'Missing RawMouse' }
+          Add-Type -AssemblyName System.Drawing
+          foreach ($binary in @($exe,'dist/win-unpacked/Simple SDVX Overlay.exe')) {
+            $icon = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path $binary).Path)
+            $bmp = $icon.ToBitmap()
+            $cyan = $pink = 0
+            for ($x=0; $x -lt $bmp.Width; $x++) {
+              $pixel = $bmp.GetPixel($x,[int]($bmp.Height / 2))
+              if ($pixel.G -gt 150 -and $pixel.B -gt 150 -and $pixel.R -lt 80) { $cyan++ }
+              if ($pixel.R -gt 150 -and $pixel.B -gt 110 -and $pixel.G -lt 90) { $pink++ }
+            }
+            $bmp.Dispose()
+            $icon.Dispose()
+            if (!$cyan -or !$pink) { throw "Missing knob icon in $binary" }
+            Write-Host "Knob icon verified in $binary"
+          }
+          $folder = 'simple-sdvx-overlay'
+          $zip = 'release/simple-sdvx-overlay.zip'
+          New-Item -ItemType Directory -Path release,$folder
+          Copy-Item $exe -Destination $folder
+          Compress-Archive -Path $folder -DestinationPath $zip -CompressionLevel NoCompression
+          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip).Path)
+          try {
+            $entries = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\','/') })
+            $entries
+            if ($entries.Count -ne 1 -or "$folder/simple-sdvx-overlay.exe" -cnotin $entries) {
+              throw 'Unexpected ZIP layout'
+            }
+          } finally { $archive.Dispose() }
+          Expand-Archive -Path $zip -DestinationPath verified
+          foreach ($source in @($exe)) {
+            $copy = "verified/$folder/$(Split-Path $source -Leaf)"
+            if ((Get-FileHash $source).Hash -ne (Get-FileHash $copy).Hash) { throw "Mismatch: $copy" }
+          }
+          Write-Host 'ZIP verified: one folder, one matching executable'
+          $process = Start-Process -FilePath (Resolve-Path $copy).Path -ArgumentList '--verify-portable' -PassThru -WindowStyle Hidden
+          if (!$process.WaitForExit(60000)) { throw 'Portable startup timed out' }
+          $version = Get-Content "verified/$folder/portable-test.ok" -Raw
+          if ($version -ne '45.7.0') { throw 'Unexpected Electron runtime' }
+          Write-Host "Portable startup, UI, font and Raw Input passed on Electron $version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable
+          path: release/
+          retention-days: 1
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: portable
+          path: release
+      - name: Publish v1.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat > notes.md <<'EOF'
+          **Windows x64 · Simple SDVX Overlay 1.0**
+
+          **Português** — Clique em **Extrair tudo**, abra a pasta **simple-sdvx-overlay** e dê dois cliques em **simple-sdvx-overlay.exe**. Clique na janela do overlay e pressione **F1** para abrir o painel de configurações. **Save & apply** salva as preferências em **config.txt**.
+
+          **English** — Choose **Extract All**, open the **simple-sdvx-overlay** folder and double-click **simple-sdvx-overlay.exe**. Click the overlay window and press **F1** to open Settings. **Save & apply** writes **config.txt**.
+
+          [Guia do OBS / OBS setup](https://github.com/tonse241/simple-sdvx-overlay#readme)
+          Created by **tonse241** with development assistance from **ChatGPT (OpenAI)**.
+          EOF
+          gh release create v1.0 release/simple-sdvx-overlay.zip --target "$GITHUB_SHA" --title "Simple SDVX Overlay v1.0 · Windows x64" --notes-file notes.md

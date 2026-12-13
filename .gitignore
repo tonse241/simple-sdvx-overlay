@@ -1,0 +1,7 @@
+node_modules/
+dist/
+RawMouse.exe
+*.zip
+*.log
+.env
+.env.*

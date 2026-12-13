@@ -1,0 +1,13 @@
+Simple SDVX Overlay | Windows x64
+
+PT-BR
+Extraia a pasta simple-sdvx-overlay e abra simple-sdvx-overlay.exe.
+Selecione a janela do overlay e pressione F1 para configurar.
+Save & apply salva as preferencias em config.txt.
+Esc fecha o painel sem salvar. No OBS, use Captura de Janela com transparencia.
+
+English
+Extract the simple-sdvx-overlay folder and open simple-sdvx-overlay.exe.
+Focus the overlay and press F1 for Settings.
+Save & apply writes config.txt. Esc cancels.
+In OBS, use Window Capture with transparency enabled.
