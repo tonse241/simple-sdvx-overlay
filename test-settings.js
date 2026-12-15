@@ -23,7 +23,11 @@ async function test(){
   }
   await until(()=>js(overlay,'document.getElementById("kps").textContent==="1"'));
   assert.ok(await js(overlay,`(() => {
-    const badge=document.querySelector('.kps').getBoundingClientRect();
+    const counter=document.querySelector('#kps');
+    const css=getComputedStyle(counter);
+    if(css.borderTopWidth!=='0px'||css.boxShadow!=='none'||css.backgroundColor!=='rgba(0, 0, 0, 0)'||
+       css.backgroundImage!=='none'||getComputedStyle(counter,'::after').content!=='"KPS"')return false;
+    const badge=counter.getBoundingClientRect();
     return badge.top >= 0 && badge.right <= innerWidth && badge.bottom <= document.querySelector('#trail').getBoundingClientRect().top;
   })()`));
   assert.equal(await js(overlay, 'Array.from(document.querySelectorAll(".bt"),b=>b.textContent).join("")'), 'DFJK');
@@ -35,13 +39,52 @@ async function test(){
     return w;
   }
   let w=await open();
-  assert.equal(await js(w,'document.querySelectorAll("input,select").length'),25);
+  assert.equal(await js(w,'document.querySelector("nav [aria-pressed=true]").textContent'),'Input');
+  assert.equal(await js(w,'document.querySelectorAll(".binder button").length'),6);
+  assert.equal(await js(w,'tabs.some(([b])=>b.textContent==="Keyboard")'),false);
+  assert.equal(await js(w,'panel(1).querySelectorAll("#keyboardKnobs :disabled").length'),5);
+  await js(w,'show(1);$("#source").value="keyboard";$("#source").dispatchEvent(new Event("change"));true');
+  assert.equal(await js(w,'panel(1).querySelectorAll("#keyboardKnobs :enabled").length'),5);
+  await until(()=>js(overlay,'window.sdvx.getConfig().then(c=>c.profiles.digital&&!c.mouseLasers)'));
+  await js(w,'show(3);controls.show_labels.click();true');
+  await until(()=>js(overlay,'document.querySelectorAll(".key .k").length===0'));
+  assert.equal(fs.existsSync(file),false);
+  w.close();
+  await until(()=>js(overlay,'document.querySelectorAll(".key .k").length===6'));
+  assert.equal(await js(overlay,'window.sdvx.getConfig().then(c=>c.mouseLasers)'),true);
+  w=await open();
+  w.focus();
+  await until(()=>w.isFocused());
+  await js(w,'show(1);buttons[0].click();true');
+  await delay(100);
+  uIOhook.emit('keydown',{keycode:UiohookKey.A});
+  uIOhook.emit('keyup',{keycode:UiohookKey.A});
+  await until(()=>js(w,'keys[0]==="a"'));
+  await js(w,'show(2);beginAxis(0,false);true');
+  w.webContents.send('preview',{kind:'mouse',x:1200,y:0,source:'fake'});
+  await js(w,'finishAxis();true');
+  assert.equal(await js(w,'prefs.mouse[0]'),1.5);
+  await js(w,'modeButtons[2].click();show(0);true');
+  await until(()=>js(overlay,'window.sdvx.getConfig().then(c=>c.profiles.mode==="cloud")'));
+  w.webContents.send('preview',{kind:'list',list:[{name:'Virtual',key:'test',count:4}]});
+  await js(w,'show(2);beginAxis(1,true);true');
+  w.webContents.send('preview',{kind:'axis',device:'test',n:3,step:15000});
+  await js(w,'finishAxis();beginAxis(1,false);true');
+  w.webContents.send('preview',{kind:'axis',device:'test',n:3,step:-18000});
+  await js(w,'finishAxis();true');
+  assert.equal(await js(w,'prefs.cloud.gains[1]'),-.1);
+  await js(w,'show(1);buttons[1].click();true');
+  w.webContents.send('preview',{kind:'button',device:'test',b:'b11'});
+  assert.equal(await js(w,'prefs.cloud.buttons[1]'),'b11');
+  await js(w,'modeButtons[0].click();show(2);true');
   await js(w,'document.querySelector("[name=knob_speed]").value="2.25";document.querySelector("#save").click();true');
   await until(()=>fs.existsSync(file)&&w.isDestroyed());
   assert.match(fs.readFileSync(file,'utf8'),/knob_speed = 2.25/);
   await until(()=>!overlay.webContents.isLoading());
   w=await open();
-  assert.equal(await js(w,'document.querySelector("[name=knob_speed]").value'),'2.25');
+  assert.equal(await js(w,'prefs.cloud.gains[1]'),-.1);
+  assert.equal(await js(w,'keys[0]'),'a');
+  assert.equal(await js(w,'controls.knob_speed.value'),'2.25');
   await js(w,'document.querySelector("#reset").click();true');
   assert.equal(await js(w,'document.querySelector("[name=knob_speed]").value'),'1.5');
   w.close();

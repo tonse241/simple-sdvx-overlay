@@ -5,3 +5,6 @@ RawMouse.exe
 *.log
 .env
 .env.*
+Controller.exe
+SDL2.dll
+README-SDL.txt

@@ -1,6 +1,6 @@
 {
   "name": "simple-sdvx-overlay",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Minimal Windows input overlay for USC and OBS",
   "main": "main.js",
   "scripts": {
@@ -8,15 +8,15 @@
     "dist": "electron-builder --win portable --x64 --publish never",
     "predist": "node build-mouse.js",
     "prestart": "node build-mouse.js",
-    "test": "node build-mouse.js && node test.js && node test-ui.js"
+    "test": "node build-mouse.js && node test.js && node test-ui.js && node test-inputs.js"
   },
   "dependencies": {
-    "uiohook-napi": "1.5.4",
-    "@fontsource/rajdhani": "^5.0.0"
+    "@fontsource/rajdhani": "^5.0.0",
+    "uiohook-napi": "1.5.4"
   },
   "devDependencies": {
     "electron": "45.7.0",
-    "electron-builder": "25.1.8"
+    "electron-builder": "26.18.0"
   },
   "build": {
     "appId": "io.github.tonse241.simplesdvxoverlay",
@@ -26,11 +26,16 @@
       "preload.js",
       "config.js",
       "overlay.html",
+      "overlay.js",
+      "settings-fields.js",
       "config.txt",
       "lasers.js",
       "settings.html",
       "settings-preload.js",
-      "assets/knob.png"
+      "assets/knob.png",
+      "inputs.js",
+      "controller.js",
+      "setup.js"
     ],
     "npmRebuild": false,
     "asarUnpack": [
@@ -44,7 +49,10 @@
       "artifactName": "simple-sdvx-overlay.exe"
     },
     "extraResources": [
-      "RawMouse.exe"
+      "RawMouse.exe",
+      "Controller.exe",
+      "SDL2.dll",
+      "README-SDL.txt"
     ]
   },
   "os": [
@@ -64,5 +72,11 @@
     "type": "git",
     "url": "git+https://github.com/tonse241/simple-sdvx-overlay.git"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "tar": "8.1.8",
+    "minimatch@>=7": "11.0.13",
+    "@electron/asar": "4.3.4",
+    "glob": "15.0.5"
+  }
 }

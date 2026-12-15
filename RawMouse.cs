@@ -24,10 +24,15 @@ sealed class RawMouse : NativeWindow {
     static readonly uint headerSize = (uint)Marshal.SizeOf(typeof(Header));
     static readonly uint packetSize = (uint)Marshal.SizeOf(typeof(Packet));
     long dx, dy;
+    // Keep independent mouse streams apart during calibration.
+    IntPtr source;
+    bool test;
 
     void Accumulate(Packet p) {
         // RIM_TYPEMOUSE only. Absolute tablet coordinates are not relative motion.
         if (p.header.type != 0 || (p.mouse.flags & 1) != 0) return;
+        if (source != p.header.device) Flush();
+        source = p.header.device;
         dx += p.mouse.x;
         dy += p.mouse.y;
     }
@@ -42,7 +47,7 @@ sealed class RawMouse : NativeWindow {
     }
     void Flush() {
         if (dx == 0 && dy == 0) return;
-        Console.WriteLine("{0} {1}", dx, dy);
+        Console.WriteLine(test ? "{0} {1}" : "{0} {1} {2}", dx, dy, source.ToInt64());
         dx = dy = 0;
     }
     static int Main(string[] args) {
@@ -55,6 +60,7 @@ sealed class RawMouse : NativeWindow {
             return 3;
         }
         if (args.Length == 1 && args[0] == "--test") {
+            window.test = true;
             window.Accumulate(new Packet { mouse = new Mouse { x=7, y=-2 } });
             window.Accumulate(new Packet { mouse = new Mouse { flags=1, x=960, y=540 } });
             window.Accumulate(new Packet { mouse = new Mouse { x=3, y=1 } });

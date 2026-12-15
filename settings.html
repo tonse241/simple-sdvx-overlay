@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Simple SDVX Overlay Settings</title>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>Simple SDVX Overlay Settings</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0b0e14;color:#eef4fc;font:14px "Segoe UI",sans-serif;color-scheme:dark}
 form{display:flex;flex-direction:column;height:100vh}header{padding:22px 24px 0}h1{font-size:22px;margin:0 0 18px;letter-spacing:-.6px}
@@ -17,67 +18,49 @@ p{color:#aab9cf;line-height:1.5;font-size:13px}footer{border-top:1px solid #2931
 #reset{margin-right:auto;border-color:transparent;background:transparent;color:#aab9cf}
 #save{background:#4ce0ff;color:#04141c;border:none;font-weight:650}
 #status{color:#ff95ba;padding:6px 24px}#status:empty{display:none}
+
+[hidden]{display:none!important}
+nav{gap:2px;flex-wrap:wrap}nav button{padding:10px 9px}
+button:focus-visible,select:focus-visible{outline:2px solid #4ce0ff}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:20px 0}
+.cards button{padding:16px 8px;text-align:center;min-height:92px}
+.cards button[aria-pressed=true],.listening{border-color:#4ce0ff;color:#4ce0ff;background:#10232e}
+.cards span{display:block;font-weight:650;margin:8px 0;font-size:16px}
+.cards .icon{font-size:22px;line-height:26px;color:#94a6bd}
+.cards [aria-pressed=true] .icon{color:inherit}
+.hint{color:#9cafc7;font-size:13px;line-height:1.55}
+#device,#kind{width:62%}
+.row{display:flex;gap:8px;align-items:center;border-bottom:1px solid #252e3e;padding:12px 0}
+.row strong{flex:1}.blue{color:#4ce0ff}.pink{color:#ff67b7}
+.row button{min-width:98px}
+.binder{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:18px}
+.binder button{min-height:64px;padding:8px 2px;overflow-wrap:anywhere}
+.binder button:nth-child(n+5){grid-column:span 2;color:#ffb363}
+.binder b{display:block;font-size:12px;color:#9cafc7;margin-bottom:8px}
+#guide{background:#101e29;border:1px solid #265164;border-radius:8px;margin:6px 24px;padding:12px 16px}
+#guide p{color:#e1f5ff;margin:0 0 8px}#guide button{margin-right:8px}
+#meter{color:#56dbff;display:block;margin:6px 0;font-variant-numeric:tabular-nums}
+#ok{background:#16475b}
+button:disabled{opacity:.55;cursor:default}
+
+input[type=range]{margin-left:auto;accent-color:#4ce0ff;padding:0;cursor:pointer;width:38%}
+#opacityValue{width:52px;text-align:right;color:#4ce0ff;font-variant-numeric:tabular-nums}
+input:disabled+#opacityValue{color:#92a3ba}
+
+#keyboardKnobs{border:0;padding:0;margin:0 0 10px;min-width:0;color:#4ce0ff}
+#keyboardKnobs label{border:0}
+#keyboardKnobs input{color:inherit;border-color:currentColor}
+#directions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#directions button{display:grid;gap:5px;justify-items:center;border-color:currentColor;min-width:0;padding:8px 3px}
+#directions span{font-size:12px}
+#directions b{max-width:100%;overflow-wrap:anywhere}
+#keyboardKnobs:disabled,#keyboardKnobs :disabled{color:#89919d;cursor:default}
+#keyboardKnobs :disabled{border-color:#353b46;background:#141820;opacity:1}
+#directions button:enabled:hover{background:color-mix(in srgb,currentColor 13%,#10151c)}
 </style></head><body>
-<form id="form"><header><small>SIMPLE SDVX OVERLAY</small><h1>Settings</h1><nav></nav></header>
-<main></main><div id="status" role="alert"></div>
+<form id="form"><header><small>SIMPLE SDVX OVERLAY &middot; 1.1</small><h1>Settings</h1><nav></nav></header>
+<main></main><div class="hint" style="padding:6px 24px">Live preview · Close without saving to undo changes.</div><div hidden id="guide"><p></p><span id="meter"></span><button type="button" id="ok">Confirm</button><button type="button" id="stop">Cancel</button></div><div id="status" role="alert"></div>
 <footer><button id="reset" type="button">Restore defaults</button><button type="button" id="cancel">Cancel</button><button id="save" disabled>Save &amp; apply</button></footer></form>
-<script>
-const groups=[
- ['Keys','Enter a unique key name for each button, such as D, Space or Shift.',
-  ...['bt1','bt2','bt3','bt4','fx1','fx2'].map((k,i)=>[k,['BT-A','BT-B','BT-C','BT-D','FX-L','FX-R'][i],'text'])],
- ['Knobs','Increase the threshold to filter small movements. Set it to 1 to turn filtering off.',
-  ['mouse_lasers','Enable mouse knobs'],['knob_speed','Rotation (degrees per count)',.01,10,.01],
-  ['mouse_threshold','Movement threshold',1,100],['mouse_hold_ms','Glow duration (ms)',25,400],
-  ['mouse_swap_axes','Swap X and Y'],['mouse_invert_left','Invert left knob'],['mouse_invert_right','Invert right knob']],
- ['Colors','Click a swatch to change the button, trail or knob color.',
-  ['bt_color','BT buttons and trails','color'],['fx_color','FX buttons and trails','color'],
-  ['laser_left_color','Left knob','color'],['laser_right_color','Right knob','color']],
- ['Trails','Speed controls how fast trails move upwards.',
-  ['trail_speed','Speed (px/ms)',.05,3,.01],['trail_height','Height (px)',100,800],['fx_trail_width','FX width (px)',20,366]],
- ['Window','Choose green for OBS chroma key. Saving refreshes the overlay.',
-  ['scale','Scale',.3,3,.01],['background','Background','select'],['always_on_top','Always on top'],
-  ['panel','Show panel'],['show_kps','Show keys per second']]
-];
-const $=s=>document.querySelector(s), controls={}, tabs=[];
-function show(index){
- tabs.forEach(([b,p],i)=>{p.hidden=i!==index;b.setAttribute('aria-pressed',String(i===index))});
-}
-groups.forEach(([name,hint,...rows],index)=>{
- const b=document.createElement('button'), panel=document.createElement('section');
- b.type='button';b.textContent=name;b.onclick=()=>show(index);
- $('nav').append(b);$('main').append(panel);tabs.push([b,panel]);
- const help=document.createElement('p');help.textContent=hint;panel.append(help);
- for(const [key,title,type='checkbox',max,step=1] of rows){
-  const el=controls[key]=document.createElement(type==='select'?'select':'input');
-  el.name=key;
-  if(type==='select')el.append(new Option('Transparent','transparent'),new Option('Green','green'));
-  else if(typeof type==='number')Object.assign(el,{type:'number',min:type,max,step,required:true});
-  else {el.type=type;if(type==='text'){el.required=true;el.maxLength=24;el.spellcheck=false}}
-  el.oninvalid=()=>show(index);
-  const label=document.createElement('label');label.append(title,el);panel.append(label);
- }
-});
-function fill(values){
- for(const [k,e] of Object.entries(controls)){
-  if(e.type==='checkbox')e.checked=values[k];else e.value=values[k];
- }
- $('#status').textContent='';
-}
-show(0);
-$('#cancel').onclick=()=>window.close();
-addEventListener('keydown',e=>{if(e.key==='Escape'||e.key==='F1'){e.preventDefault();window.close()}});
-window.preferences.read().then(({values,defaults})=>{
- fill(values);$('#reset').onclick=()=>fill(defaults);$('#save').disabled=false;
-});
-$('#form').onsubmit=async event=>{
- event.preventDefault();
- const values={};
- for(const [k,e] of Object.entries(controls))values[k]=e.type==='checkbox'?e.checked:e.value;
- $('#save').disabled=true;
- try {
-  const error=await window.preferences.save(values);
-  if(error){$('#status').textContent=error;if(/key/i.test(error))show(0)}
- } catch(e){$('#status').textContent='Unable to apply settings.'}
- $('#save').disabled=false;
-};
-</script></body></html>
+<script src="inputs.js"></script>
+<script src="settings-fields.js"></script>
+<script src="setup.js"></script></body></html>

@@ -41,7 +41,17 @@ for (const invalid of ['1.5abc','Infinity','-1','11','0','1\\nscale = 3']) {
   assert.throws(()=>saveConfig(opts,{...v,knob_speed:invalid}));
 }
 assert.match(fs.readFileSync(init.file,'utf8'),/Configuracao/);
-v.bt1='a';v.mouse_lasers=false;v.background='green';v.bt_color='#112233';
+assert.equal(v.colored_fill,false);
+assert.equal(v.show_labels,true);
+assert.equal(v.fill_opacity,30);
+for(const n of [0,30,73,100]){
+  saveConfig(opts,{...v,fill_opacity:n});
+  assert.equal(loadConfig(opts).cfg.fillOpacity,n);
+}
+for(const n of [-1,101,'bad'])assert.throws(()=>saveConfig(opts,{...v,fill_opacity:n}));
+v.fill_opacity=47;
+v.colored_fill=true;v.show_labels=false;
+v.bt1='a';v.background='green';v.bt_color='#112233';
 saveConfig(opts,v);
 assert.deepEqual(fields(loadConfig(opts).cfg),v);
 assert.match(fs.readFileSync(init.file,'utf8'),/Press F1/);

@@ -2,6 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Simple SDVX Overlay</title>
 <style>
@@ -40,19 +41,19 @@ canvas{display:block;width:var(--w);height:var(--th)}
   box-shadow:inset 0 0 0 1px var(--accent),0 0 9px color-mix(in srgb,var(--accent) 70%,transparent);
   transition:none}
 .on .face{color:#fff}
-.kps{
-  position:absolute;right:0;bottom:calc(100% + 5px);height:25px;min-width:74px;
-  display:flex;align-items:center;justify-content:center;gap:8px;padding:0 9px;
-  background:linear-gradient(#000,#000) padding-box,linear-gradient(110deg,var(--left),var(--line)) border-box;
-  border:1.5px solid transparent;border-radius:8px;
-  box-shadow:-2px 0 6px color-mix(in srgb,var(--left) 24%,transparent),2px 0 6px color-mix(in srgb,var(--line) 24%,transparent);
-  line-height:1;white-space:nowrap
+.key.filled-key{background:color-mix(in srgb,var(--accent) var(--fill),transparent)}
+.key.filled-key.on{background:color-mix(in srgb,var(--accent) var(--pressed-fill),transparent)}
+.filled-key .face{color:var(--ink);text-shadow:0 1px 2px var(--halo)}
+#kps{
+  background:none;border:0;outline:0;box-shadow:none;text-shadow:none;padding:0;
+  font-size:19px;font-weight:700;color:var(--left);font-variant-numeric:tabular-nums;
+  position:absolute;right:0;bottom:calc(100% + 5px);height:25px;
+  display:flex;align-items:center;gap:5px;line-height:1;white-space:nowrap
 }
-.kps b{font-size:19px;font-weight:700;color:var(--left);font-variant-numeric:tabular-nums}
-.kps span{font-size:12px;letter-spacing:1px;color:#edf4ff}
+#kps::after{content:"KPS";font-size:12px;letter-spacing:1px;color:#edf4ff}
 @media (prefers-reduced-motion:reduce){.key{transition:none}}
 .dirs{display:flex;height:34px;align-items:center;justify-content:center}
-.nokps .kps{display:none}
+.nokps #kps{display:none}
 .warn{position:fixed;top:4px;left:6px;right:6px;z-index:9;display:none;white-space:pre-line;
   font:600 11px "Segoe UI",sans-serif;color:#ffd6d6;background:#5a0c0ccc;padding:5px 8px;border-radius:5px}
 
@@ -72,7 +73,7 @@ html.electron body{-webkit-app-region:drag}
 <body>
 <div class="warn" id="warn"></div>
 <div class="overlay" id="overlay">
-  <div class="kps"><b id="kps">0</b><span>KPS</span></div>
+  <span id="kps">0</span>
   <canvas id="trail"></canvas>
   <div class="gate"></div>
   <div class="cab" id="cab">
@@ -81,187 +82,6 @@ html.electron body{-webkit-app-region:drag}
   </div>
 </div>
 
-<script>
-(async () => {
-/* ===== Configuração =====
-   No app, os valores vêm do config.txt (ao lado do .exe). Aqui ficam só os padrões,
-   usados também ao abrir este arquivo direto no navegador. */
-const DEFAULTS = {
-  keys: { bt: ['d', 'f', 'j', 'k'], fx: ['c', 'm'] },
-  trailSpeed: 0.62, trailHeight: 340, fxTrailWidth: 178,
-  showKps: true, panel: true,
-  btColor: '#2fdcff', fxColor: '#ffa23a', laserLeftColor: '#2fdcff', laserRightColor: '#ff2fa3',
-  warnings: []
-};
-let user = {};
-try { if (window.sdvx) user = await window.sdvx.getConfig(); } catch (_) {}
-const C = Object.assign({}, DEFAULTS, user);
-const CFG = { bt: C.keys.bt, fx: C.keys.fx, speed: C.trailSpeed, panel: C.panel,
-              fxTrailW: C.fxTrailWidth, laneW: 84, gap: 10 };
-
-/* ----- cores ----- */
-
-const root = document.documentElement.style;
-root.setProperty('--bt-glow', C.btColor);
-root.setProperty('--fx-glow', C.fxColor);
-root.setProperty('--line', C.laserRightColor);
-root.setProperty('--left', C.laserLeftColor);
-root.setProperty('--th', C.trailHeight + 'px');
-
-if (!C.showKps) document.body.classList.add('nokps');
-if (location.search.includes('chroma')) document.body.style.background = '#00ff00';
-if (C.warnings && C.warnings.length) {
-  const w = document.getElementById('warn');
-  w.textContent = 'config.txt:\n' + C.warnings.join('\n');
-  w.style.display = 'block';
-  setTimeout(() => { w.style.display = 'none'; }, 12000);
-}
-
-if (C.mouseLasers && window.sdvx?.onLaser) {
-  document.querySelector('.dirs').classList.add('knobs');
-  const channels = ['l','r'].map((side,i) => {
-    const vol = document.createElement('div');
-    vol.className = 'vol ' + side;
-    const rotor = document.createElement('div');
-    rotor.className = 'rotor';
-    vol.append(rotor);
-    let angle = 0;
-    const color = i ? C.laserRightColor : C.laserLeftColor;
-    vol.style.setProperty('--accent', color);
-    document.querySelector('.dirs').append(vol);
-    let timer;
-    return delta => {
-      const dir = Math.sign(delta);
-      if (!dir) return; // The other axis has its own decay timer.
-      // Keep the angle continuous across 360 degrees so the marker never jumps back.
-      angle += delta * (C.knobSpeed ?? 1.5);
-      rotor.style.transform = 'rotate(' + angle + 'deg)';
-      vol.dataset.dir = dir;
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        delete vol.dataset.dir;
-      }, C.mouseHold);
-    };
-  });
-  window.sdvx.onLaser(d => {
-    if (d) { channels[0](d[0]); channels[1](d[1]); }
-    else {
-      const warning = document.getElementById('warn');
-      warning.textContent = 'Mouse input stopped. Press F1 and save to retry.';
-      warning.style.display = 'block';
-    }
-  });
-}
-
-/* ----- teclas ----- */
-const LABELS = { space: 'SPC', arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓', escape: 'ESC',
-  backspace: 'BKSP', enter: 'ENT', shift: 'SHIFT', shiftright: 'SHIFT', ctrl: 'CTRL', ctrlright: 'CTRL',
-  alt: 'ALT', altright: 'ALT', semicolon: ';', comma: ',', period: '.', slash: '/', minus: '-',
-  equal: '=', quote: "'", backquote: '`', bracketleft: '[', bracketright: ']', backslash: '\\' };
-const label = n => LABELS[n] || n.replace('numpad', 'N').toUpperCase();
-
-const pad = document.getElementById('pad');
-if (!CFG.panel) document.getElementById('cab').classList.add('nopanel');
-const keys = Object.create(null);      // tecla -> estado
-const bars = [];      // barras em movimento
-const presses = [];   // timestamps para KPS
-
-function laneX(i){ return i * (CFG.laneW + CFG.gap); }
-const totalW = 4 * CFG.laneW + 3 * CFG.gap;
-
-function makeKey(k, type, x, w){
-  const el = document.createElement('div');
-  el.className = 'key ' + type;
-  el.style.left = x + 'px';
-  const t = label(k), size = t.length >= 5 ? 'xs' : t.length >= 3 ? 's' : '';
-  el.innerHTML = '<div class="face"><span class="k ' + size + '">' + t + '</span></div>';
-  pad.appendChild(el);
-  keys[k] = { el, type, x, w, bar: null, down: false };
-}
-CFG.bt.forEach((k, i) => makeKey(k, 'bt', laneX(i), CFG.laneW));
-// FX centralizados entre BT1/BT2 e BT3/BT4
-const fxW = 96;
-const fxCenters = [laneX(1) - CFG.gap / 2, laneX(3) - CFG.gap / 2];
-CFG.fx.forEach((k, i) => makeKey(k, 'fx', fxCenters[i] - fxW / 2, fxW));
-
-function press(k){
-  const s = keys[k]; if (!s || s.down) return;
-  s.down = true;
-  s.el.classList.add('on');
-  const t = performance.now();
-  presses.push(t);
-  s.bar = { s, t0: t, t1: null };
-  bars.push(s.bar);
-}
-function release(k){
-  const s = keys[k]; if (!s || !s.down) return;
-  s.down = false; s.el.classList.remove('on');
-  if (s.bar) s.bar.t1 = performance.now();
-  s.bar = null;
-}
-addEventListener('keydown', e => {
-  if (e.repeat) return;
-  const k = e.key.toLowerCase();
-  if (keys[k]) { e.preventDefault(); press(k); }
-});
-addEventListener('keyup', e => release(e.key.toLowerCase()));
-addEventListener('blur', () => { for (const k in keys) release(k); });
-if (window.sdvx) {
-  document.documentElement.classList.add('electron');
-  window.sdvx.onKey(m => (m.t === 'down' ? press(m.k) : release(m.k)));
-}
-
-/* ===== Barras que sobem ===== */
-const cv = document.getElementById('trail');
-const ctx = cv.getContext('2d');
-const H = C.trailHeight, dpr = window.devicePixelRatio || 1;
-cv.width = totalW * dpr; cv.height = H * dpr;
-ctx.scale(dpr, dpr);
-const barColors = {bt:C.btColor,fx:C.fxColor};
-const kpsValue = document.getElementById('kps');
-let lastKps = 0;
-function draw(now){
-  ctx.clearRect(0, 0, totalW, H);
-  // FX primeiro (atrás), depois BT
-  for (const pass of ['fx', 'bt']) {
-    const col = barColors[pass];
-    for (const b of bars) {
-      if (b.s.type !== pass) continue;
-      const top = H - (now - b.t0) * CFG.speed;
-      const bottom = b.t1 ? H - (now - b.t1) * CFG.speed : H;
-      if (bottom <= 0) continue;
-      const isFx = pass === 'fx';
-      const w = isFx ? CFG.fxTrailW : CFG.laneW - 14;
-      const cx = isFx ? b.s.x + b.s.w / 2 : b.s.x + CFG.laneW / 2;
-      // Keep the original top beyond the canvas to avoid a pinned outline.
-      const height = Math.max(3, bottom - top);
-      const edge = Math.min(1.5,height / 2);
-      ctx.beginPath();
-      ctx.roundRect(cx-w/2+edge/2,bottom-height+edge/2,w-edge,height-edge,4);
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = isFx ? 'rgba(0,0,0,.78)' : 'rgba(0,0,0,.86)';
-      ctx.fill();
-      ctx.lineWidth = edge;
-      ctx.strokeStyle = col;
-      ctx.shadowColor = col;
-      ctx.shadowBlur = 4;
-      ctx.stroke();
-    }
-  }
-  ctx.shadowBlur = 0;
-  for (let i = bars.length - 1; i >= 0; i--) {
-    const b = bars[i];
-    if (b.t1 && H - (now - b.t1) * CFG.speed <= 0) bars.splice(i, 1);
-  }
-  while (presses.length && now - presses[0] > 1000) presses.shift();
-  if (lastKps !== presses.length) {
-    lastKps = presses.length;
-    kpsValue.textContent = String(lastKps);
-  }
-  requestAnimationFrame(draw);
-}
-requestAnimationFrame(draw);
-})();
-</script>
+<script src="overlay.js"></script>
 </body>
 </html>

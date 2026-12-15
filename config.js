@@ -10,10 +10,10 @@ const ALIAS = {
   '[': 'bracketleft', ']': 'bracketright', '\\': 'backslash', "'": 'quote', '`': 'backquote'
 };
 const KEY_DEFAULTS = { bt1: 'd', bt2: 'f', bt3: 'j', bt4: 'k', fx1: 'c', fx2: 'm' };
-const KNOWN = new Set([
+const KNOWN = new Set(['input_profiles',
   'knob_speed', 'mouse_lasers', 'mouse_swap_axes', 'mouse_invert_left', 'mouse_invert_right', 'mouse_threshold', 'mouse_hold_ms',
   ...Object.keys(KEY_DEFAULTS), 'trail_speed', 'trail_height', 'fx_trail_width', 'show_counters',
-  'show_kps', 'panel', 'side_lasers', 'side_laser_opacity', 'bt_color', 'fx_color',
+  'show_kps', 'colored_fill', 'fill_opacity', 'show_labels', 'panel', 'side_lasers', 'side_laser_opacity', 'bt_color', 'fx_color',
   'laser_left_color', 'laser_right_color', 'scale', 'background', 'always_on_top'
 ]);
 const FALLBACK = '# Missing template. Using built-in defaults.\n';
@@ -39,17 +39,15 @@ function keyTable(UiohookKey) {
   return t;
 }
 
-function loadConfig({ dir, bundled, UiohookKey, source }) {
+function loadConfig({ dir, bundled, UiohookKey, source, template }) {
   const file = path.join(dir, 'config.txt');
   const warnings = [];
-  let template;
-  try { template = fs.readFileSync(bundled, 'utf8'); } catch (_) { template = FALLBACK; }
   let text = source;
   if (text === undefined) {
     try { text = fs.readFileSync(file, 'utf8'); }
     catch (err) {
       if (err.code !== 'ENOENT') warnings.push('Could not read config.txt');
-      text = template;
+      try { text = template ?? fs.readFileSync(bundled,'utf8'); } catch (_) { text=FALLBACK; }
     }
   }
   const raw = parseTxt(text.replace(/^\uFEFF/, ''));
@@ -93,9 +91,22 @@ function loadConfig({ dir, bundled, UiohookKey, source }) {
   const bg = (raw.background || 'transparent').toLowerCase();
   if (!['transparent', 'green'].includes(bg)) warnings.push('background: use transparent or green');
 
+  const inputs=require('./inputs');
+  let profiles=inputs.defaults();
+  if(raw.input_profiles) {
+    try{profiles=inputs.validate(JSON.parse(raw.input_profiles))}
+    catch(e){warnings.push('Invalid controller settings. '+e.message)}
+  }
+  if(profiles.mode!=='mouse')profiles.digital=false;
+  if(profiles.digital)for(const name of profiles.keys){
+    const k=resolve(name);
+    if(!k||['escape','f1'].includes(k.name))warnings.push('Invalid knob key: '+name);
+    else if(profiles.mode==='mouse'&&used.has(k.code))warnings.push('Duplicate key: '+name);
+  }
   const cfg = {
+    profiles,
     knobSpeed: num('knob_speed', 1.5, 0.01, 10),
-    mouseLasers: bool('mouse_lasers', true),
+    mouseLasers: profiles.mode==='mouse'&&!profiles.digital,
     swapAxes: bool('mouse_swap_axes', false),
     invertLeft: bool('mouse_invert_left', false),
     invertRight: bool('mouse_invert_right', false),
@@ -106,6 +117,9 @@ function loadConfig({ dir, bundled, UiohookKey, source }) {
     trailHeight: Math.round(num('trail_height', 340, 100, 800)),
     fxTrailWidth: num('fx_trail_width', 178, 20, 366),
     showKps: bool('show_kps', true),
+    coloredFill: bool('colored_fill', false),
+    fillOpacity: Math.round(num('fill_opacity', 30, 0, 100)),
+    showLabels: bool('show_labels', true),
     panel: bool('panel', true),
     btColor: color('bt_color', '#2fdcff'),
     fxColor: color('fx_color', '#ffa23a'),
@@ -121,33 +135,39 @@ function loadConfig({ dir, bundled, UiohookKey, source }) {
 
 function fields(c) {
   return {
-    bt1:c.keys.bt[0], bt2:c.keys.bt[1], bt3:c.keys.bt[2], bt4:c.keys.bt[3],
+    input_profiles:c.profiles, bt1:c.keys.bt[0], bt2:c.keys.bt[1], bt3:c.keys.bt[2], bt4:c.keys.bt[3],
     fx1:c.keys.fx[0], fx2:c.keys.fx[1], trail_speed:c.trailSpeed,
     trail_height:c.trailHeight, fx_trail_width:c.fxTrailWidth,
     show_kps:c.showKps, panel:c.panel,
+    colored_fill:c.coloredFill, fill_opacity:c.fillOpacity, show_labels:c.showLabels,
     bt_color:c.btColor, fx_color:c.fxColor, laser_left_color:c.laserLeftColor,
     laser_right_color:c.laserRightColor, scale:c.scale,
     background:c.chroma?'green':'transparent', always_on_top:c.alwaysOnTop,
-    mouse_lasers:c.mouseLasers, mouse_swap_axes:c.swapAxes, mouse_invert_left:c.invertLeft,
+    mouse_swap_axes:c.swapAxes, mouse_invert_left:c.invertLeft,
     mouse_invert_right:c.invertRight, mouse_threshold:c.mouseThreshold,
     mouse_hold_ms:c.mouseHold, knob_speed:c.knobSpeed
   };
 }
 
-function saveConfig(options, values) {
-  const template = fs.readFileSync(options.bundled,'utf8');
+function prepareConfig(options, values) {
+  const template = options.template ?? fs.readFileSync(options.bundled,'utf8');
   const source = template.replace(/^(\w+) *= *.*$/gm, (_, key) => {
     const v = values[key];
     if (!['boolean','string','number'].includes(typeof v) || !String(v).trim() ||
         String(v).length > 40 || /[\r\n\0]/.test(String(v))) throw Error('Invalid setting: ' + key);
     return key + ' = ' + String(v).trim();
   });
-  const result = loadConfig({...options, source});
+  const full=source+'\n# Controller profiles and calibration\ninput_profiles = '+JSON.stringify(require('./inputs').validate(values.input_profiles))+'\n';
+  const result = loadConfig({...options, source:full});
   if (result.cfg.warnings.length) throw Error(result.cfg.warnings.join(' • '));
+  return {result,full};
+}
+function saveConfig(options, values) {
+  const {result,full}=prepareConfig(options,values);
   const temp = result.file + '.' + require('crypto').randomUUID() + '.tmp';
-  fs.writeFileSync(temp,source,{flag:'wx'});
+  fs.writeFileSync(temp,full,{flag:'wx'});
   try { fs.renameSync(temp,result.file); }
   finally { if (fs.existsSync(temp)) fs.unlinkSync(temp); }
   return result;
 }
-module.exports = { loadConfig, parseTxt, fields, saveConfig };
+module.exports = { keyTable, loadConfig, parseTxt, fields, prepareConfig, saveConfig };

@@ -1,6 +1,8 @@
 name: Windows portable release
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 permissions:
   contents: read
 jobs:
@@ -14,7 +16,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+      - run: npm audit --audit-level=high
       - run: npx --no-install install-electron
       - run: npm test
       - name: Test F1 and settings in Electron
@@ -27,6 +30,9 @@ jobs:
           $exe = 'dist/simple-sdvx-overlay.exe'
           if ((Get-Item $exe).Length -lt 10MB) { throw 'Missing Electron runtime' }
           if (!(Test-Path 'dist/win-unpacked/resources/RawMouse.exe')) { throw 'Missing RawMouse' }
+          foreach ($file in @('Controller.exe','SDL2.dll','README-SDL.txt')) {
+            if ((Get-FileHash $file).Hash -ne (Get-FileHash "dist/win-unpacked/resources/$file").Hash) { throw "Mismatch: $file" }
+          }
           Add-Type -AssemblyName System.Drawing
           foreach ($binary in @($exe,'dist/win-unpacked/Simple SDVX Overlay.exe')) {
             $icon = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path $binary).Path)
@@ -73,7 +79,7 @@ jobs:
           retention-days: 1
   publish:
     needs: build
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v1.1 '))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -82,19 +88,34 @@ jobs:
         with:
           name: portable
           path: release
-      - name: Publish v1.0
+      - name: Publish v1.1
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           cat > notes.md <<'EOF'
-          **Windows x64 · Simple SDVX Overlay 1.0**
+          **Simple SDVX Overlay 1.1 · Windows x64**
 
-          **Português** — Clique em **Extrair tudo**, abra a pasta **simple-sdvx-overlay** e dê dois cliques em **simple-sdvx-overlay.exe**. Clique na janela do overlay e pressione **F1** para abrir o painel de configurações. **Save & apply** salva as preferências em **config.txt**.
+          **Português** — Em **Assets**, escolha `simple-sdvx-overlay.zip`. Use **Extrair tudo**, abra a pasta e execute `simple-sdvx-overlay.exe`. Para atualizar, feche a versão anterior e substitua o executável mantendo seu `config.txt`. Clique no overlay e pressione **F1** para configurar. As mudanças aparecem na hora. **Save & apply** salva e **Cancel** desfaz.
 
-          **English** — Choose **Extract All**, open the **simple-sdvx-overlay** folder and double-click **simple-sdvx-overlay.exe**. Click the overlay window and press **F1** to open Settings. **Save & apply** writes **config.txt**.
+          **English** — In **Assets**, choose `simple-sdvx-overlay.zip`. Select **Extract All**, open the folder and run `simple-sdvx-overlay.exe`. To update, close the previous version and replace the executable, keeping your `config.txt`. Focus the overlay and press **F1**. Changes preview immediately. **Save & apply** saves them and **Cancel** rolls them back.
 
-          [Guia do OBS / OBS setup](https://github.com/tonse241/simple-sdvx-overlay#readme)
-          Created by **tonse241** with development assistance from **ChatGPT (OpenAI)**.
+          [Guia do OBS / OBS setup](https://github.com/tonse241/simple-sdvx-overlay#readme) · Created by **tonse241** with development assistance from **ChatGPT (OpenAI)**.
+
+          ## Novidades e correções
+
+          - **Input** agora aceita Xbox, DualSense, joystick e eAcloud, além de teclado e mouse. Em **Automatic**, pressione um botão para trocar de controle.
+          - Em **Binds**, clique no BT ou FX e pressione a tecla ou o botão desejado. Escolha entre mouse e quatro teclas de giro com velocidade fixa.
+          - Em **Knobs**, detecte os eixos dos knobs contínuos e calibre cada lado com cinco voltas no sentido horário.
+          - Em **Colors**, ajuste o preenchimento de botões e trails, a opacidade e as legendas. O KPS ficou sem moldura.
+          - Corrigimos a leitura dos gatilhos e a troca de controle, reduzimos o trabalho do overlay em repouso e atualizamos as dependências de compilação.
+
+          ## New features and fixes
+
+          - **Input** adds Xbox, DualSense, joystick and eAcloud support alongside keyboard and mouse. In **Automatic**, press a button to switch controllers.
+          - In **Binds**, select a BT or FX and press its new input. Choose mouse knobs or four constant-speed rotation keys.
+          - In **Knobs**, detect continuous knob axes and calibrate each side with five clockwise turns.
+          - **Colors** adds button and trail fill, opacity and optional labels. The KPS counter now shows plain text.
+          - Fixed trigger detection and controller switching, reduced idle rendering and updated build dependencies.
           EOF
-          gh release create v1.0 release/simple-sdvx-overlay.zip --target "$GITHUB_SHA" --title "Simple SDVX Overlay v1.0 · Windows x64" --notes-file notes.md
+          gh release create v1.1 release/simple-sdvx-overlay.zip --target "$GITHUB_SHA" --title "Simple SDVX Overlay v1.1 · Windows x64" --notes-file notes.md
